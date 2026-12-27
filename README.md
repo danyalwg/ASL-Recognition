@@ -1,89 +1,36 @@
-# ASL_Inference: I3D-based Real-Time Sign Language Recognition
+# ASL Recognition
 
-## Table of Contents
+Classify one isolated American Sign Language sign per clip. The I3D network ranks ten candidate glosses from the WLASL vocabulary. It does not translate continuous sentences.
 
-- [Project Overview](#project-overview)  
-- [Features](#features)  
-- [Directory Structure](#directory-structure)  
-- [Prerequisites](#prerequisites)  
-- [Installation](#installation)  
-- [Downloading the Pretrained Model](#downloading-the-pretrained-model)  
-- [Running Inference (CLI)](#running-inference-cli)  
-- [Running the Streamlit Application](#running-the-streamlit-application)  
-- [Results](#results)  
-- [Customization](#customization)  
-- [Contributing](#contributing)  
-- [License](#license)  
-- [Contact](#contact)  
+**Before you start** · Both interfaces call `.cuda()`. You need a CUDA-capable GPU, a compatible PyTorch installation and the separate `.pt` checkpoint. The tracked `.ini` file contains no model weights.
 
-## Project Overview
-
-ASL_Inference is a Python-based sign language recognition engine that leverages the Inflated 3D Convolutional Network (I3D) architecture to process raw video files and output predicted glosses with confidence scores. The system consists of:
-
-- A command-line interface (`inference.py`) for batch processing of videos.  
-- A web-based user interface built with Streamlit (`streamlit_app.py`) for interactive inference.  
-- Core model implementation in `pytorch_i3d.py` based on the I3D paper by Carreira & Zisserman.  
-- Video preprocessing utilities in `videotransforms.py`.  
-
-Designed for ease of deployment, ASL_Inference can be integrated into client workflows for real-time or offline sign language analysis.
-
-## Features
-
-- **Batch Inference**: Automatically process all videos in a specified folder and generate a consolidated result file.  
-- **Top-K Predictions**: Outputs top 10 predicted labels with confidence scores.  
-- **Streamlit UI**: Upload videos via browser and view live inference results with progress bars.  
-- **Modular Architecture**: Swap or fine-tune models via standardized interface.  
-- **Extensible**: Add custom preprocessing or postprocessing steps easily.  
-
-## Directory Structure
-
-```text
-ASL_Inference/
-├── data/
-│   └── WLASL2000/             # Raw .mp4 files for inference
-├── models/
-│   └── asl2000/               # Pretrained model checkpoints
-├── preprocess/
-│   └── wlasl_class_list.txt   # Label mapping
-├── __pycache__/               # Python cache files
-├── inference.py               # Command-line inference script
-├── pytorch_i3d.py             # I3D model definition
-├── videotransforms.py         # Video cropping/transforms
-└── streamlit_app.py           # Streamlit web app
-```
-
-## Prerequisites
-
-- **Operating System**: Linux, macOS, or Windows  
-- **Python**: 3.8 or higher  
-- **CUDA**: Compatible GPU drivers for PyTorch (optional but recommended)  
-- **Hardware**: GPU with ≥8 GB VRAM for real-time performance  
+[Install](#installation) · [Weights](#downloading-the-pretrained-model) · [Batch inference](#running-inference-cli) · [Streamlit](#running-the-streamlit-application)
 
 ## Installation
 
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/danyalwg/ASL_Inference.git
-cd ASL_Inference
+git clone https://github.com/danyalwg/ASL-Recognition.git
+cd ASL-Recognition
 ```
 
 2. Install Python dependencies:
 
 ```bash
-pip3 install --upgrade pip
-pip3 install torch torchvision numpy opencv-python streamlit
+python -m pip install torch torchvision numpy opencv-python streamlit
+python -c "import torch; print(torch.cuda.is_available())"
 ```
 
 ## Downloading the Pretrained Model
 
 Download the compressed model archive from Google Drive:  
-- **Model**: [[Google Drive Link For The Model](https://drive.google.com/drive/folders/1uSNDrJtP1f0g553kKQMiCsj7fsyww-n_?usp=drive_link)]  
+- **Model**: [Model archive](https://drive.google.com/drive/folders/1uSNDrJtP1f0g553kKQMiCsj7fsyww-n_?usp=drive_link)  
 
 Uncompress the archive into the `models/asl2000/` directory so you end up with:
 
 ```text
-ASL_Inference/
+ASL-Recognition/
 └── models/
     └── asl2000/
         └── FINAL_nslt_2000_iters=5104_top1=32.48_top5=57.31_top10=66.31.pt
@@ -93,10 +40,10 @@ Ensure that `inference.py` and `streamlit_app.py` can access `models/asl2000/`.
 
 ## Running Inference (CLI)
 
-Process all videos in `data/WLASL2000/` and save predictions to `inference_results.txt`:
+Back up `inference_results.txt` first. Each run overwrites it. Process MP4, MOV and AVI videos in `data/WLASL2000/` and save predictions to `inference_results.txt`:
 
 ```bash
-python3 inference.py
+python inference.py
 ```
 
 - **Output**: `inference_results.txt` containing top-10 predictions per video.  
@@ -107,7 +54,7 @@ python3 inference.py
 Launch the interactive web interface:
 
 ```bash
-streamlit run streamlit_app.py
+python -m streamlit run streamlit_app.py
 ```
 
 1. Open the displayed URL (e.g., `http://localhost:8501`).  
@@ -120,24 +67,16 @@ streamlit run streamlit_app.py
 - **CLI Output**: A text file (`inference_results.txt`) with sectioned top-10 lists.  
 - **Web UI**: Real-time display and CSV download of `(label, confidence%)`.  
 
-## Customization
+## How predictions are made
 
-- **Model Architecture**: Modify `pytorch_i3d.py` to add or remove endpoints.  
-- **Preprocessing**: Edit `videotransforms.py` to include your own transforms.  
-- **Inference Logic**: Adjust `inference.py` for alternative scoring, ranking, or output formats.  
+[inference.py](inference.py) reads all frames with OpenCV, resizes each to 224 × 224, converts BGR to RGB and scales pixels to 0–1. [I3D](pytorch_i3d.py) receives a tensor shaped `1 × 3 × frames × 224 × 224`. The script averages logits over time and applies softmax. Label order comes from [the class list](preprocess/wlasl_class_list.txt). The percentages describe the model’s ranking, with no guarantee of correctness.
 
-## Contributing
+## Troubleshooting
 
-1. Fork the repository.  
-2. Create a feature branch: `git checkout -b feature-name`.  
-3. Commit your changes and open a pull request.  
-4. Ensure code passes linting and basic tests.  
+- If the CUDA check prints `False`, check the driver and PyTorch build before launching.
+- If loading fails, verify the exact filename above and use only trusted model weights.
+- Start with `data/WLASL2000/07068.mp4`. If OpenCV skips it, check codec support. If memory runs out, shorten the clip because the full frame sequence is held in memory.
 
 ## License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.  
-
-## Contact
-
-For questions or support, contact:  
-- **Maintainer**: Mr. Danyal — danyalwg@gmail.com  
+The original project declares the MIT License.
